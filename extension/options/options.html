@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <title>reddit-bridge 設定</title>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 16px; min-width: 320px; }
+      label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+      .note { color: #666; margin: 8px 0 0 24px; font-size: 12px; }
+      #status { color: #2e7d32; margin-left: 24px; font-size: 12px; min-height: 1.5em; }
+    </style>
+  </head>
+  <body>
+    <label>
+      <input type="checkbox" id="autoSaveBrowse" />
+      <span>瀏覽 reddit 時自動存每個討論串/列表</span>
+    </label>
+    <p class="note">預設關閉。只存你自己打開的頁面，不會額外開任何分頁。</p>
+    <div id="status"></div>
+    <script src="options.js"></script>
+  </body>
+</html>

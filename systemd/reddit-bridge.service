@@ -1,0 +1,22 @@
+[Unit]
+Description=reddit-bridge daemon (Edge extension inbox + MCP) on 127.0.0.1:51738
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.nvm/versions/node/v24.15.0/bin/node %h/workspace/tool/reddit-bridge/daemon/index.js
+Restart=on-failure
+RestartSec=3
+
+# System node (v22) lacks import.meta.main; pin nvm Node 24 so a missing binary fails loudly.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/reddit-inbox %h/.config/reddit-bridge
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=default.target
