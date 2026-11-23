@@ -127,17 +127,38 @@
     return { kind: 'thread', sub: meta.sub, id: meta.id, url: meta.url || pageUrl, title: meta.title, markdown: lines.join('\n') + '\n' };
   }
 
-  function linkItems(doc) {
+  function searchResultCard(a) {
+    for (let el = a.parentElement; el && el !== a.ownerDocument.body; el = el.parentElement) {
+      if (el.querySelector('faceplate-timeago') && el.querySelectorAll('faceplate-number').length >= 2) return el;
+    }
+    return null;
+  }
+
+  function trackedAuthor(card) {
+    for (const t of card.querySelectorAll('[data-faceplate-tracking-context]')) {
+      try {
+        const name = JSON.parse(t.getAttribute('data-faceplate-tracking-context')).profile?.name;
+        if (name) return name;
+      } catch {}
+    }
+    return '';
+  }
+
+  function searchItems(doc) {
     const seen = new Map();
-    const titled = doc.querySelectorAll('a[data-testid="post-title"][href*="/comments/"]');
-    for (const a of titled.length ? titled : doc.querySelectorAll('a[href*="/comments/"]')) {
+    for (const a of doc.querySelectorAll('a[data-testid="post-title"][href*="/comments/"]')) {
       const url = abs(a.getAttribute('href')).split(/[?#]/)[0];
       const m = url.match(/^https:\/\/www\.reddit\.com\/r\/([^/]+)\/comments\/([A-Za-z0-9]+)/);
-      const title = a.textContent.replace(/\s+/g, ' ').trim();
-      if (!m || !title || seen.has(m[2])) continue;
+      if (!m || seen.has(m[2])) continue;
+      const card = searchResultCard(a);
+      const [score, comments] = card ? [...card.querySelectorAll('faceplate-number')].map((n) => Number(attr(n, 'number')) || 0) : [0, 0];
       seen.set(m[2], {
-        id: m[2], title, author: '', score: 0, comments: 0, created: '', sub: m[1],
-        url, link: '', flair: '', body: '',
+        id: m[2],
+        title: attr(a, 'aria-label') || a.textContent.replace(/\s+/g, ' ').trim(),
+        author: card ? trackedAuthor(card) : '',
+        score, comments,
+        created: card ? attr(card.querySelector('faceplate-timeago'), 'ts') : '',
+        sub: m[1], url, link: '', flair: '', body: '',
       });
     }
     return [...seen.values()];
@@ -150,8 +171,7 @@
         .replace(/\s+/g, ' ').trim().slice(0, BODY_PREVIEW_CHARS);
       return { ...meta, body: preview };
     });
-    // Guess: search results may not render shreddit-post; never checked against a live search page.
-    if (!items.length && new URL(pageUrl).pathname.split('/').includes('search')) items = linkItems(doc);
+    if (!items.length && new URL(pageUrl).pathname.split('/').includes('search')) items = searchItems(doc);
     if (!items.length) throw new Error('這頁沒有找到任何貼文');
     const sub = (pageUrl.match(/\/r\/([^/?#]+)/) || [])[1] || 'reddit';
     const lines = [`# r/${sub} listing`, '', `- source: ${pageUrl}`, `- posts: ${items.length}`, ''];
