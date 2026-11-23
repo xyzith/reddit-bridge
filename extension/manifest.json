@@ -13,6 +13,12 @@
       "matches": ["https://www.reddit.com/*"],
       "js": ["content/reddit-export.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.reddit.com/*"],
+      "js": ["content/load-more-main.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
     }
   ],
   "commands": {

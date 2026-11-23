@@ -190,6 +190,40 @@
     };
   }
 
+  const LOAD_MORE_ROUNDS = 2;
+  const LOAD_MORE_TIMEOUT_MS = 8000;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const postCount = () => document.querySelectorAll('shreddit-post').length;
+
+  async function loadMorePosts() {
+    const start = postCount();
+    let result = 'no-partial';
+    for (let round = 0; round < LOAD_MORE_ROUNDS; round++) {
+      if (!document.querySelector('faceplate-partial[slot="load-after"]')) break;
+      const before = postCount();
+      delete document.documentElement.dataset.redditBridgeLoadMore;
+      window.dispatchEvent(new Event('reddit-bridge:load-more'));
+      await sleep(50);
+      result = document.documentElement.dataset.redditBridgeLoadMore || 'no-main-script';
+      if (!result.startsWith('called:')) break;
+      const deadline = Date.now() + LOAD_MORE_TIMEOUT_MS;
+      while (postCount() <= before && Date.now() < deadline) await sleep(250);
+      if (postCount() <= before) {
+        result += ' (timeout)';
+        break;
+      }
+    }
+    return `${result}, posts ${start}→${postCount()}`;
+  }
+
+  async function extractWithMore() {
+    if (new URL(location.href).pathname.includes('/comments/')) return extractPage(document, location.href);
+    const note = await loadMorePosts();
+    const payload = extractPage(document, location.href);
+    payload.markdown = payload.markdown.replace(/(- posts: \d+\n)/, `$1- load-more: ${note}\n`);
+    return payload;
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === 'reddit-bridge/toast') {
       toast(msg.text, msg.ok);
@@ -197,10 +231,9 @@
       return;
     }
     if (msg?.type !== 'reddit-bridge/extract') return;
-    try {
-      sendResponse({ ok: true, payload: msg.raw ? rawPayload() : extractPage(document, location.href) });
-    } catch (e) {
-      sendResponse({ ok: false, error: e.message });
-    }
+    (msg.raw ? Promise.resolve(rawPayload()) : extractWithMore())
+      .then((payload) => sendResponse({ ok: true, payload }))
+      .catch((e) => sendResponse({ ok: false, error: e.message }));
+    return true;
   });
 })();
