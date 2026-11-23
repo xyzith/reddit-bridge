@@ -4,7 +4,7 @@ After=default.target
 
 [Service]
 Type=simple
-ExecStart=%h/.nvm/versions/node/v24.15.0/bin/node %h/workspace/tool/reddit-bridge/daemon/index.js
+ExecStart=@NODE@ @REPO@/daemon/index.js
 Restart=on-failure
 RestartSec=3
 

@@ -7,12 +7,20 @@ reddit 已停掉 RSS、也不再開放 API 申請，程式沒辦法直接讀 red
 
 每一次開頁都由使用者觸發（按鍵或點圖示），daemon 與 extension 都不會自己抓 reddit。
 
+需求：Windows + WSL2（Ubuntu）、Windows 上的 Edge、WSL 裡的 Node 24 以上與 Claude Code。
+
+```bash
+git clone git@github.com:xyzith/reddit-bridge.git
+cd reddit-bridge
+```
+
+以下指令都在 repo 根目錄執行。
+
 ## Daemon
 
 ### 安裝
 
 ```bash
-cd ~/workspace/tool/reddit-bridge
 npm install
 
 # 共用 secret（extension 的 secret.js 要放同一串）
@@ -22,13 +30,14 @@ chmod 600 ~/.config/reddit-bridge/secret
 
 # systemd user service
 mkdir -p ~/.config/systemd/user
-cp systemd/reddit-bridge.service ~/.config/systemd/user/
+sed -e "s#@NODE@#$(command -v node)#" -e "s#@REPO@#$PWD#" \
+  systemd/reddit-bridge.service > ~/.config/systemd/user/reddit-bridge.service
 systemctl --user daemon-reload
 systemctl --user enable --now reddit-bridge
 systemctl --user status reddit-bridge
 ```
 
-service 檔的 `ExecStart` 寫死 nvm 的 Node 24（`~/.nvm/versions/node/v24.15.0/bin/node`），升級 Node 後要改那行再 `daemon-reload`。
+安裝時會把當下 `node` 的絕對路徑寫進 service（systemd 讀不到 nvm 的 PATH）。升級或切換 Node 版本後，重跑上面的 `sed` 再 `daemon-reload`。
 
 ### 接上 Claude Code
 
@@ -79,15 +88,16 @@ npm test
 
 1. 放 secret：
    ```bash
-   cd ~/workspace/tool/reddit-bridge/extension
+   cd extension
    cp secret.js.template secret.js
    sed -i "s/PASTE_SECRET_HERE/$(cat ~/.config/reddit-bridge/secret)/" secret.js
    ```
    `secret.js` 已在 `.gitignore`，不會進 git。少了它 service worker 會載入失敗。
-2. Edge 開 `edge://extensions`，打開「開發人員模式」→「載入解壓縮」，選
-   `\\wsl.localhost\Ubuntu\home\taylor\workspace\tool\reddit-bridge\extension`。
-3. 開 `edge://extensions/shortcuts` 確認下面四個快捷鍵都有綁上（跟別的擴充功能衝突時 Edge 會留空）。舊的 localai-hub 擴充功能也綁了 Alt+R／Alt+Shift+R／Alt+N，要先把它那三個清掉再綁到 reddit-bridge。
-4. 改過 extension 的檔案後，在 `edge://extensions` 按重新載入，已開的 reddit 分頁要 F5 才會換上新的擷取腳本。
+2. Edge 開 `edge://extensions`，打開「開發人員模式」→「載入解壓縮」，選 WSL 裡的 `extension/` 資料夾，路徑形如
+   `\\wsl.localhost\Ubuntu\home\<你的帳號>\<repo 路徑>\extension`。
+3. 開 `edge://extensions/shortcuts` 確認下面四個快捷鍵都有綁上（跟別的擴充功能衝突時 Edge 會留空，要先清掉另一個的綁定）。
+4. 把圖示固定到工具列：點網址列右側的 🧩 → reddit-bridge 旁的眼睛圖示「在工具列中顯示」，不然看不到佇列數字。
+5. 改過 extension 的檔案後，在 `edge://extensions` 按重新載入，已開的 reddit 分頁要 F5 才會換上新的擷取腳本。
 
 ### 快捷鍵
 
