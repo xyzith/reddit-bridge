@@ -1,5 +1,5 @@
 [Unit]
-Description=reddit-bridge daemon (Edge extension inbox + MCP) on 127.0.0.1:51738
+Description=reddit-bridge daemon (Edge extension inbox + MCP) on 127.0.0.1:41738
 After=default.target
 
 [Service]

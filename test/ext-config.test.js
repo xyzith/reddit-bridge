@@ -7,8 +7,8 @@ const hub = (o) => ({ name: 'pi', base: 'https://r.example.com', secret: 's', ..
 
 test('validHub accepts loopback http and any https, nothing else', () => {
   assert.ok(validHub(hub()));
-  assert.ok(validHub(hub({ base: 'http://127.0.0.1:51739' })));
-  assert.ok(!validHub(hub({ base: 'http://192.0.2.10:51738' })));
+  assert.ok(validHub(hub({ base: 'http://127.0.0.1:41739' })));
+  assert.ok(!validHub(hub({ base: 'http://192.0.2.10:41738' })));
   assert.ok(!validHub(hub({ secret: '' })));
   assert.ok(!validHub(hub({ name: ' ' })));
   assert.ok(!validHub(hub({ base: 'nope' })));

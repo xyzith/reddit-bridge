@@ -2,13 +2,13 @@
 
 reddit 已停掉 RSS、也不再開放 API 申請，程式沒辦法直接讀 reddit。reddit-bridge 讓 Claude 透過使用者自己在 Edge 打開的頁面讀 reddit：
 
-- **daemon**（`daemon/`，也叫 hub）：每台「需求方」機器各跑一個，在 `127.0.0.1:51738`。它有自己的佇列與 inbox（`~/.local/state/reddit-inbox`），以 MCP 提供給該機器上的 Claude Code、Grok CLI 等。
+- **daemon**（`daemon/`，也叫 hub）：每台「需求方」機器各跑一個，在 `127.0.0.1:41738`。它有自己的佇列與 inbox（`~/.local/state/reddit-inbox`），以 MCP 提供給該機器上的 Claude Code、Grok CLI 等。
 - **extension**（`extension/`，client）：Edge 的 MV3 擴充功能。一個 client 可以接多個 hub，一個 hub 也可以有多個 client（例如家裡的桌機與公司的筆電）。client 從各 hub 的佇列取網址、在 Edge 開頁、轉成 markdown 後存回排這頁的那個 hub。
 
 ```
-遠端機器的 Claude / Grok ─MCP─ daemon (遠端 :51738) ◄─┬─ ssh tunnel (127.0.0.1:51739) ── Edge extension（WSL 那台）
+遠端機器的 Claude / Grok ─MCP─ daemon (遠端 :41738) ◄─┬─ ssh tunnel (127.0.0.1:41739) ── Edge extension（WSL 那台）
                                                      └─ Cloudflare tunnel + Access ─── Edge extension（任何地方）
-WSL 的 Claude            ─MCP─ daemon (WSL :51738)  ◄──────────────────────────────── Edge extension（WSL 那台）
+WSL 的 Claude            ─MCP─ daemon (WSL :41738)  ◄──────────────────────────────── Edge extension（WSL 那台）
 ```
 
 daemon 只綁 `127.0.0.1`。別台的 hub 有兩種接法：同一個區網、有 WSL 的那台用 SSH tunnel（`systemd/reddit-bridge-tunnel.service`）；不在家的機器（沒有 WSL、連不到區網）用 Cloudflare tunnel 加 Access service token（見「從外面接 hub」）。
@@ -54,10 +54,10 @@ systemctl --user status reddit-bridge
 ### 接上 Claude Code / Grok CLI
 
 ```bash
-claude mcp add -s user --transport http reddit-bridge http://127.0.0.1:51738/mcp \
+claude mcp add -s user --transport http reddit-bridge http://127.0.0.1:41738/mcp \
   --header "X-Auth: $(cat ~/.config/reddit-bridge/secret)"
 # Grok CLI（寫進 ~/.grok/config.toml，裡面有 secret，記得 chmod 600）
-grok mcp add -s user -t http -H "X-Auth: $(cat ~/.config/reddit-bridge/secret)" reddit-bridge http://127.0.0.1:51738/mcp
+grok mcp add -s user -t http -H "X-Auth: $(cat ~/.config/reddit-bridge/secret)" reddit-bridge http://127.0.0.1:41738/mcp
 ```
 
 `-s user` 讓所有專案都能用；省略則只加在目前目錄（預設 scope 是 `local`）。
@@ -67,7 +67,7 @@ grok mcp add -s user -t http -H "X-Auth: $(cat ~/.config/reddit-bridge/secret)" 
 在跑 Edge 的 WSL 上，替每個遠端 hub 開一條 tunnel，各用一個本機 port（`@HOST@` 是 `~/.ssh/config` 裡的主機名，要能免密碼登入）：
 
 ```bash
-sed -e "s#@HOST@#my-pi#" -e "s#@PORT@#51739#" systemd/reddit-bridge-tunnel.service \
+sed -e "s#@HOST@#my-pi#" -e "s#@PORT@#41739#" systemd/reddit-bridge-tunnel.service \
   > ~/.config/systemd/user/reddit-bridge-tunnel.service
 systemctl --user daemon-reload
 systemctl --user enable --now reddit-bridge-tunnel
@@ -81,7 +81,7 @@ client 不在 hub 的區網裡（例如公司筆電），就把 hub 經 Cloudfla
 
 1. Zero Trust → Access → Service Auth → 建一個 service token（例如 `reddit-bridge`），記下 Client ID 與 Client Secret。
 2. Zero Trust → Access → Applications → 新增 Self-hosted app，網域填要用的 hostname（例如 `reddit.example.com`），policy 動作選 **Service Auth**，include 剛才的 service token。
-3. Networks → Tunnels → hub 那台的 tunnel → Public hostname：同一個 hostname 指到 `http://localhost:51738`。
+3. Networks → Tunnels → hub 那台的 tunnel → Public hostname：同一個 hostname 指到 `http://localhost:41738`。
 4. 驗證：沒帶 token 應該被擋（302 或 403）；帶 token 但沒帶 `X-Auth` 應該拿到 daemon 的 403 `{"error":"bad auth"}`。
 
 ```bash
@@ -98,7 +98,9 @@ extension 從 service worker 直接連 hub（已取得該網址的 host 權限�
 | --- | --- |
 | `REDDIT_INBOX_DIR` | `~/.local/state/reddit-inbox` |
 | `REDDIT_BRIDGE_SECRET`（secret 檔路徑） | `~/.config/reddit-bridge/secret` |
-| `REDDIT_BRIDGE_PORT` | `51738` |
+| `REDDIT_BRIDGE_PORT` | `41738` |
+
+改 port 要選 49152 以下：Windows 的 HNS／WinNAT 每次開機會從動態範圍（49152–65535）隨機保留整段 port，撞到時 `wslrelay` 無法轉發，Edge 就連不到 daemon（可用 `netsh int ipv4 show excludedportrange protocol=tcp` 確認）。extension 選項裡該 hub 的網址與 MCP URL 要一起改。
 
 ### MCP tools
 

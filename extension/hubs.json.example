@@ -1,8 +1,8 @@
 {
   "clientName": "navi",
   "hubs": [
-    { "name": "local", "base": "http://127.0.0.1:51738", "secret": "PASTE_LOCAL_SECRET_HERE" },
-    { "name": "remote", "base": "http://127.0.0.1:51739", "secret": "PASTE_REMOTE_SECRET_HERE" },
+    { "name": "local", "base": "http://127.0.0.1:41738", "secret": "PASTE_LOCAL_SECRET_HERE" },
+    { "name": "remote", "base": "http://127.0.0.1:41739", "secret": "PASTE_REMOTE_SECRET_HERE" },
     { "name": "cloud", "base": "https://reddit.example.com", "secret": "PASTE_SECRET", "cfId": "xxx.access", "cfSecret": "PASTE_CF_SECRET" }
   ]
 }

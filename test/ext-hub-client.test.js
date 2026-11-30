@@ -14,25 +14,25 @@ function fakeFetch(reply) {
 
 test('posts JSON with X-Auth to the /ext endpoints', async () => {
   const f = fakeFetch({ status: 200, json: { urls: ['https://www.reddit.com/r/a/'], remaining: 0 } });
-  const hub = createHubClient({ base: 'http://127.0.0.1:51738', secret: 's3', fetchImpl: f.impl });
+  const hub = createHubClient({ base: 'http://127.0.0.1:41738', secret: 's3', fetchImpl: f.impl });
   const res = await hub.next();
   assert.deepEqual(res, { urls: ['https://www.reddit.com/r/a/'], remaining: 0 });
-  assert.equal(f.calls[0].url, 'http://127.0.0.1:51738/ext/next');
+  assert.equal(f.calls[0].url, 'http://127.0.0.1:41738/ext/next');
   assert.equal(f.calls[0].init.method, 'POST');
   assert.equal(f.calls[0].init.headers['X-Auth'], 's3');
   assert.equal(f.calls[0].init.headers['Content-Type'], 'application/json');
   assert.deepEqual(f.calls[0].body, { max: 10 });
 
   await hub.status({ auto: true });
-  assert.equal(f.calls[1].url, 'http://127.0.0.1:51738/ext/status');
+  assert.equal(f.calls[1].url, 'http://127.0.0.1:41738/ext/status');
   assert.deepEqual(f.calls[1].body, { auto: true });
 
   await hub.save({ kind: 'thread', queuedUrl: 'q' });
-  assert.equal(f.calls[2].url, 'http://127.0.0.1:51738/ext/save');
+  assert.equal(f.calls[2].url, 'http://127.0.0.1:41738/ext/save');
   assert.deepEqual(f.calls[2].body, { kind: 'thread', queuedUrl: 'q' });
 
   await hub.fail('q', 'timeout');
-  assert.equal(f.calls[3].url, 'http://127.0.0.1:51738/ext/fail');
+  assert.equal(f.calls[3].url, 'http://127.0.0.1:41738/ext/fail');
   assert.deepEqual(f.calls[3].body, { queuedUrl: 'q', error: 'timeout' });
 });
 

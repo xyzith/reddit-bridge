@@ -36,7 +36,7 @@ const config = await loadConfig({
 });
 $('clientName').value = config.clientName;
 config.hubs.forEach(addHubRow);
-if (!config.hubs.length) addHubRow({ name: 'local', base: 'http://127.0.0.1:51738' });
+if (!config.hubs.length) addHubRow({ name: 'local', base: 'http://127.0.0.1:41738' });
 
 $('addHub').addEventListener('click', () => addHubRow());
 
