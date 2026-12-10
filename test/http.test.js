@@ -32,7 +32,7 @@ test('OPTIONS is 204 without auth', async () => {
 });
 
 test('missing or wrong X-Auth is 403 on every route', async () => {
-  for (const p of ['/ext/save', '/ext/next', '/ext/status', '/mcp', '/nope']) {
+  for (const p of ['/ext/save', '/ext/next', '/ext/status', '/ext/fail', '/ext/hello', '/mcp', '/nope']) {
     assert.equal((await post(p, {}, { 'X-Auth': 'wrong' })).status, 403, p);
     assert.equal((await fetch(base + p, { method: 'POST', body: '{}' })).status, 403, p);
   }
@@ -85,7 +85,7 @@ test('/mcp works with the SDK streamable HTTP client and X-Auth header', async (
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(transport);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 8);
   const r = await client.callTool({ name: 'list_jobs', arguments: {} });
   assert.equal(r.isError, undefined);
   await client.close();
@@ -94,4 +94,28 @@ test('/mcp works with the SDK streamable HTTP client and X-Auth header', async (
 test('/mcp rejects the SDK client without X-Auth', async () => {
   const client = new Client({ name: 'test', version: '0' });
   await assert.rejects(client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`))));
+});
+
+test('/ext/fail marks the queued page failed; bad body is 400', async () => {
+  const jobId = '20261124-0900-cd34';
+  const url = 'https://www.reddit.com/r/z/comments/fff111/t/';
+  fs.writeFileSync(path.join(dir, 'jobs', `${jobId}.json`), JSON.stringify({ id: jobId, question: 'q', created: 'x', closed: false, pages: [{ url, queued: 'x' }] }));
+  assert.equal((await post('/ext/fail', {})).status, 400);
+  const r = await post('/ext/fail', { queuedUrl: url, error: 'timeout' });
+  assert.deepEqual(await r.json(), { job: jobId });
+  const page = JSON.parse(fs.readFileSync(path.join(dir, 'jobs', `${jobId}.json`), 'utf8')).pages[0];
+  assert.equal(page.error, 'timeout');
+  assert.ok(page.failedAt);
+  assert.deepEqual(await (await post('/ext/fail', { queuedUrl: 'https://www.reddit.com/r/none/' })).json(), { job: null });
+});
+
+test('/ext/hello registers the client and writes clients.json', async () => {
+  const r = await post('/ext/hello', { client: 'surface', version: '0.2.0', auto: true });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.client, 'surface');
+  assert.equal(typeof body.queued, 'number');
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'clients.json'), 'utf8'));
+  const surface = saved.find((c) => c.name === 'surface');
+  assert.deepEqual([surface.version, surface.auto], ['0.2.0', true]);
 });

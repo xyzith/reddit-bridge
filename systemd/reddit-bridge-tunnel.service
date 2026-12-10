@@ -1,0 +1,13 @@
+[Unit]
+Description=reddit-bridge: forward 127.0.0.1:@PORT@ to the reddit-bridge daemon on @HOST@ (for the Edge extension)
+After=network-online.target
+
+[Service]
+Type=simple
+# BatchMode: key-only, never prompt. ExitOnForwardFailure: a taken port fails the unit instead of running without a forward.
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:@PORT@:127.0.0.1:51738 @HOST@
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

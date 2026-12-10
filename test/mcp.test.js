@@ -5,14 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildMcpServer, searchUrl } from '../daemon/mcp.js';
+import { buildMcpServer, openHint, searchUrl } from '../daemon/mcp.js';
+import { ONLINE_MS, createPresence } from '../daemon/presence.js';
 import { createStore } from '../daemon/store.js';
 
-async function connect() {
+async function connect(presence) {
   const store = createStore(fs.mkdtempSync(path.join(os.tmpdir(), 'reddit-bridge-mcp-')));
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '0' });
-  await Promise.all([buildMcpServer(store).connect(a), client.connect(b)]);
+  await Promise.all([buildMcpServer(store, presence).connect(a), client.connect(b)]);
   const call = async (name, args = {}) => {
     const r = await client.callTool({ name, arguments: args });
     return { text: r.content.map((c) => c.text).join('\n'), isError: !!r.isError };
@@ -26,16 +27,18 @@ test('searchUrl builds global and subreddit search URLs', () => {
   assert.equal(searchUrl('x', 'LocalLLaMA'), 'https://www.reddit.com/r/LocalLLaMA/search/?q=x&restrict_sr=1&type=posts');
 });
 
-test('exposes exactly the seven contract tools with input schemas', async () => {
+test('exposes exactly the eight contract tools with input schemas', async () => {
   const { client } = await connect();
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ['close_job', 'job_status', 'list_exports', 'list_jobs', 'queue_pages', 'read_export', 'start_research']);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ['close_job', 'job_status', 'list_clients', 'list_exports', 'list_jobs', 'queue_pages', 'read_export', 'start_research']);
   const start = tools.find((t) => t.name === 'start_research');
   assert.deepEqual(start.inputSchema.required.sort(), ['query', 'question']);
 });
 
 test('research flow: start, queue, save, status, list, close', async () => {
-  const { store, call } = await connect();
+  const presence = createPresence();
+  presence.touch({ auto: false });
+  const { store, call } = await connect(presence);
   const started = await call('start_research', { question: '哪張卡跑 70B 最划算', query: '70B gpu', sub: 'LocalLLaMA' });
   assert.equal(started.isError, false);
   assert.match(started.text, /Alt\+N/);
@@ -73,4 +76,52 @@ test('tool errors come back as isError, not exceptions', async () => {
   assert.equal((await call('job_status', { job: '20990101-0000-ffff' })).isError, true);
   assert.equal((await call('read_export', { target: 'nothing' })).isError, true);
   assert.match((await call('list_exports')).text, /空的/);
+});
+
+test('openHint follows the client: offline, online manual, online auto', () => {
+  let t = 1_000_000;
+  const presence = createPresence({ now: () => t });
+  assert.match(openHint(presence.state()), /沒有瀏覽器 client.*在線.*從未/);
+  presence.touch({ auto: true });
+  assert.match(openHint(presence.state()), /自動開頁/);
+  presence.touch({});
+  assert.match(openHint(presence.state()), /自動開頁/, 'a poll without auto keeps the last value');
+  presence.touch({ auto: false });
+  assert.match(openHint(presence.state()), /Alt\+N/);
+  t += ONLINE_MS;
+  const st = presence.state();
+  assert.deepEqual([st.online, st.auto, st.seen], [false, false, 1_000_000]);
+  assert.match(openHint(st), /沒有瀏覽器 client.*在線/);
+});
+
+test('job_status shows failed pages and queue_pages re-queues them', async () => {
+  const { store, call } = await connect();
+  const jobId = /job (\S+)，/.exec((await call('start_research', { question: 'q', query: 'x' })).text)[1];
+  const post = 'https://www.reddit.com/r/a/comments/zz9/t/';
+  await call('queue_pages', { job: jobId, urls: [post] });
+  store.popQueue(10);
+  assert.deepEqual(store.failPage(post, '擷取逾時'), { job: jobId });
+  assert.ok((await call('job_status', { job: jobId })).text.includes(`[失敗] ${post}（擷取逾時`));
+  assert.match((await call('queue_pages', { job: jobId, urls: [post] })).text, /重新排入 1 頁/);
+  assert.ok((await call('job_status', { job: jobId })).text.includes(`[待開] ${post}`));
+  assert.deepEqual(store.readQueue().map((e) => e.url), [post]);
+});
+
+test('client registry: hello registers, polls are heartbeats, list_clients and hints name clients, file survives restart', async () => {
+  let t = 5_000_000;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reddit-bridge-presence-'));
+  const presence = createPresence({ dir, now: () => t });
+  const { call } = await connect(presence);
+  assert.match((await call('list_clients')).text, /還沒有/);
+  presence.hello({ client: 'navi', version: '0.2.0', auto: false });
+  presence.hello({ client: 'surface', auto: true });
+  assert.match(openHint(presence.state()), /surface）已開「自動開頁」/);
+  const listed = (await call('list_clients')).text;
+  assert.match(listed, /navi  在線，手動（Alt\+N）.*v0\.2\.0/);
+  assert.match(listed, /surface  在線，自動開頁/);
+  t += ONLINE_MS;
+  presence.touch({ client: 'navi' });
+  assert.match(openHint(presence.state()), /（navi）在線但沒開自動開頁/);
+  const reloaded = createPresence({ dir, now: () => t });
+  assert.deepEqual(reloaded.state().clients.map((c) => c.name).sort(), ['navi', 'surface']);
 });

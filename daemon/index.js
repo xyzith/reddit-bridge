@@ -4,10 +4,11 @@ import { createStore } from './store.js';
 import { createServer, loadSecret } from './http.js';
 import { extRoutes } from './ext.js';
 import { mcpRoute } from './mcp.js';
+import { createPresence } from './presence.js';
 
-export function createDaemon({ dir, secret }) {
+export function createDaemon({ dir, secret, presence = createPresence({ dir }) }) {
   const store = createStore(dir);
-  return createServer({ secret, routes: { ...extRoutes(store), '/mcp': mcpRoute(store) } });
+  return createServer({ secret, routes: { ...extRoutes(store, presence), '/mcp': mcpRoute(store, presence) } });
 }
 
 if (import.meta.main) {

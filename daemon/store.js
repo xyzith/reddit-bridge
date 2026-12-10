@@ -127,11 +127,16 @@ export function createStore(dir, { now = () => new Date() } = {}) {
     const unique = [...new Set(urls)];
     const added = unique.filter((u) => !byUrl.has(u));
     const requeued = unique.filter((u) => byUrl.has(u) && !byUrl.get(u).savedAt);
+    for (const u of requeued) {
+      const page = byUrl.get(u);
+      delete page.failedAt;
+      delete page.error;
+    }
     if (added.length) {
       const queued = now().toISOString();
       job.pages.push(...added.map((url) => ({ url, queued })));
-      saveJob(job);
     }
+    if (added.length || requeued.length) saveJob(job);
     const inQueue = new Set(readQueue().map((e) => e.url));
     const fresh = [...added, ...requeued].filter((u) => !inQueue.has(u));
     if (fresh.length) enqueue(fresh, jobId);
@@ -168,9 +173,20 @@ export function createStore(dir, { now = () => new Date() } = {}) {
     const hit = payload.kind === 'raw' ? null : findPage(payload.queuedUrl, payload.url);
     if (!hit) return { file };
     Object.assign(hit.page, { savedAt: t.toISOString(), file });
+    delete hit.page.failedAt;
+    delete hit.page.error;
     saveJob(hit.job);
     const { id, saved, total } = jobSummary(hit.job);
     return { file, job: { id, saved, total } };
+  }
+
+  // The client could not open or extract a queued page; record it so job_status shows it.
+  function failPage(queuedUrl, error) {
+    const hit = findPage(queuedUrl, null);
+    if (!hit || hit.page.savedAt) return { job: null };
+    Object.assign(hit.page, { failedAt: now().toISOString(), error: String(error ?? '').slice(0, 300) });
+    saveJob(hit.job);
+    return { job: hit.job.id };
   }
 
   function listExportFiles() {
@@ -227,6 +243,7 @@ export function createStore(dir, { now = () => new Date() } = {}) {
     listJobs,
     addPages,
     saveExport,
+    failPage,
     readExport,
     listExports,
     closeJob,

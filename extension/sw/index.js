@@ -1,11 +1,19 @@
-import { SECRET } from '../secret.js';
+import { loadConfig } from './config.js';
 import { createController } from './controller.js';
 import { createHubClient } from './hub-client.js';
 import { GROUP_TITLE } from './pages.js';
 import { createTabStore } from './tab-store.js';
 
-const DAEMON_BASE = 'http://127.0.0.1:51738';
 const BADGE_ALARM = 'reddit-bridge-badge';
+
+async function getHubs() {
+  const { hubs, clientName } = await loadConfig({
+    storage: chrome.storage.local,
+    fetchFile: async () => (await fetch(chrome.runtime.getURL('hubs.json'))).json(),
+  });
+  const { version } = chrome.runtime.getManifest();
+  return hubs.map((h) => createHubClient({ ...h, client: clientName, version }));
+}
 const ICON =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -26,10 +34,17 @@ const browser = {
     return tabs.flat().map((t) => t.id);
   },
   removeTabs: (tabIds) => chrome.tabs.remove(tabIds),
+  // Auto mode may run with no Edge window open (background mode): make a minimized one to hold the tabs.
+  async backgroundWindow() {
+    const wins = await chrome.windows.getAll({ windowTypes: ['normal'] });
+    const win = wins.find((w) => w.focused) ?? wins[0];
+    if (win) return win.id;
+    return (await chrome.windows.create({ state: 'minimized', focused: false })).id;
+  },
 };
 
 const controller = createController({
-  hub: createHubClient({ base: DAEMON_BASE, secret: SECRET }),
+  getHubs,
   browser,
   store: createTabStore(chrome.storage.session),
   notify: (message) =>
@@ -40,6 +55,7 @@ const controller = createController({
     await chrome.action.setTitle({ title: `reddit-bridge：${title}` });
   },
   autoSaveBrowse: async () => (await chrome.storage.local.get('autoSaveBrowse')).autoSaveBrowse === true,
+  autoOpen: async () => (await chrome.storage.local.get('autoOpen')).autoOpen === true,
 });
 
 async function windowOf(tab) {
@@ -47,7 +63,8 @@ async function windowOf(tab) {
 }
 
 async function ensureAlarm() {
-  if (!(await chrome.alarms.get(BADGE_ALARM))) chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 1 });
+  const alarm = await chrome.alarms.get(BADGE_ALARM);
+  if (alarm?.periodInMinutes !== 0.5) chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 0.5 });
 }
 
 chrome.commands.onCommand.addListener(async (command, tab) => {
@@ -69,9 +86,16 @@ chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
 chrome.tabs.onRemoved.addListener((tabId) => controller.onTabRemoved(tabId));
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === BADGE_ALARM) controller.refreshBadge();
+  if (alarm.name === BADGE_ALARM) controller.autoTick().finally(() => controller.refreshBadge());
 });
 
-chrome.runtime.onInstalled.addListener(() => controller.refreshBadge());
-chrome.runtime.onStartup.addListener(() => controller.refreshBadge());
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if ('hubs' in changes || 'clientName' in changes || 'autoOpen' in changes) {
+    controller.handshake().finally(() => controller.autoTick());
+  }
+});
+
+chrome.runtime.onInstalled.addListener(() => controller.handshake());
+chrome.runtime.onStartup.addListener(() => controller.handshake());
 ensureAlarm();

@@ -8,6 +8,7 @@ function fakeArea() {
     data,
     async get(key) {
       await Promise.resolve();
+      if (key === null) return structuredClone(data);
       return key in data ? { [key]: structuredClone(data[key]) } : {};
     },
     async set(obj) {
@@ -66,4 +67,12 @@ test('job completion notifies once per (job, total)', async () => {
   assert.equal(await store.claimNotify('j1', 3), true);
   assert.equal(await store.claimNotify('j1', 3), false);
   assert.equal(await store.claimNotify('j1', 4), true);
+});
+
+test('remember keeps hub, auto and opened; list returns remembered tabs only', async () => {
+  const store = createTabStore(fakeArea());
+  await store.remember(7, 'u7', { hub: 'Pi', auto: true, opened: 5 });
+  await store.claimBrowse(8, 'b');
+  await store.claimNotify('Pi:j', 1);
+  assert.deepEqual(await store.list(), [{ tabId: 7, queuedUrl: 'u7', hub: 'Pi', auto: true, opened: 5, state: 'pending' }]);
 });

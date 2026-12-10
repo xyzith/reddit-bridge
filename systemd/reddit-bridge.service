@@ -8,7 +8,7 @@ ExecStart=@NODE@ @REPO@/daemon/index.js
 Restart=on-failure
 RestartSec=3
 
-# System node (v22) lacks import.meta.main; pin nvm Node 24 so a missing binary fails loudly.
+# @NODE@ is an absolute nvm path (Node >= 22.18 for import.meta.main); PATH stays minimal so a missing binary fails loudly.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 
 NoNewPrivileges=true

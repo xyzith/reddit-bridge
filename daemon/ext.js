@@ -8,7 +8,7 @@ async function postBody(req) {
   return body;
 }
 
-export function extRoutes(store) {
+export function extRoutes(store, presence) {
   return {
     '/ext/save': async (req, res) => {
       const body = await postBody(req);
@@ -18,10 +18,20 @@ export function extRoutes(store) {
     },
     '/ext/next': async (req, res) => {
       const body = await postBody(req);
+      presence.touch({ client: body.client });
       sendJson(res, 200, store.popQueue(typeof body.max === 'number' ? body.max : undefined));
     },
+    '/ext/fail': async (req, res) => {
+      const body = await postBody(req);
+      if (typeof body.queuedUrl !== 'string' || !body.queuedUrl) throw new HttpError(400, 'queuedUrl is required');
+      sendJson(res, 200, store.failPage(body.queuedUrl, body.error));
+    },
+    '/ext/hello': async (req, res) => {
+      const body = await postBody(req);
+      sendJson(res, 200, { ...presence.hello(body), queued: store.readQueue().length });
+    },
     '/ext/status': async (req, res) => {
-      await postBody(req);
+      presence.touch(await postBody(req));
       sendJson(res, 200, { queued: store.readQueue().length, jobs: store.listJobs().map(jobSummary) });
     },
   };

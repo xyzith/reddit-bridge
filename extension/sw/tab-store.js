@@ -1,6 +1,7 @@
-const tabKey = (tabId) => `tab:${tabId}`;
+const TAB_PREFIX = 'tab:';
+const tabKey = (tabId) => `${TAB_PREFIX}${tabId}`;
 const browseKey = (tabId) => `browse:${tabId}`;
-const notifiedKey = (jobId) => `notified:${jobId}`;
+const notifiedKey = (key) => `notified:${key}`;
 
 export function createTabStore(area) {
   let chain = Promise.resolve();
@@ -12,9 +13,17 @@ export function createTabStore(area) {
   const read = async (key) => (await area.get(key))[key];
 
   return {
-    remember: (tabId, queuedUrl) => serial(() => area.set({ [tabKey(tabId)]: { queuedUrl, state: 'pending' } })),
+    // hub: name of the hub that queued the URL; auto: opened unattended, so close it when done.
+    remember: (tabId, queuedUrl, { hub, auto = false, opened = Date.now() } = {}) =>
+      serial(() => area.set({ [tabKey(tabId)]: { queuedUrl, hub, auto, opened, state: 'pending' } })),
     lookup: (tabId) => serial(() => read(tabKey(tabId))),
     forget: (tabId) => serial(() => area.remove([tabKey(tabId), browseKey(tabId)])),
+    list: () => serial(async () => {
+      const all = await area.get(null);
+      return Object.entries(all)
+        .filter(([k]) => k.startsWith(TAB_PREFIX))
+        .map(([k, rec]) => ({ tabId: Number(k.slice(TAB_PREFIX.length)), ...rec }));
+    }),
 
     claimQueued: (tabId) => serial(async () => {
       const rec = await read(tabKey(tabId));
@@ -36,9 +45,9 @@ export function createTabStore(area) {
       if ((await read(browseKey(tabId))) === url) await area.remove([browseKey(tabId)]);
     }),
 
-    claimNotify: (jobId, total) => serial(async () => {
-      if ((await read(notifiedKey(jobId))) === total) return false;
-      await area.set({ [notifiedKey(jobId)]: total });
+    claimNotify: (key, total) => serial(async () => {
+      if ((await read(notifiedKey(key))) === total) return false;
+      await area.set({ [notifiedKey(key)]: total });
       return true;
     }),
   };

@@ -4,19 +4,56 @@
     <meta charset="utf-8" />
     <title>reddit-bridge 設定</title>
     <style>
-      body { font: 14px/1.5 system-ui, sans-serif; margin: 16px; min-width: 320px; }
-      label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
-      .note { color: #666; margin: 8px 0 0 24px; font-size: 12px; }
-      #status { color: #2e7d32; margin-left: 24px; font-size: 12px; min-height: 1.5em; }
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 16px; min-width: 520px; }
+      h2 { font-size: 15px; margin: 20px 0 4px; }
+      label.check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; margin-top: 12px; }
+      .note { color: #666; margin: 4px 0 0 24px; font-size: 12px; }
+      .hint { color: #666; font-size: 12px; margin: 2px 0 8px; }
+      fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 8px 0; padding: 8px 10px; }
+      fieldset .row { display: grid; grid-template-columns: 9em 1fr; gap: 4px 8px; align-items: center; margin: 3px 0; }
+      input[type=text], input[type=password] { width: 100%; box-sizing: border-box; font: inherit; padding: 2px 4px; }
+      button { font: inherit; margin-right: 6px; }
+      .status { color: #2e7d32; font-size: 12px; min-height: 1.5em; margin-top: 6px; }
+      .status.error { color: #c62828; }
     </style>
   </head>
   <body>
-    <label>
+    <h2>這台 client</h2>
+    <div class="row">
+      <input type="text" id="clientName" placeholder="例如 navi、surface" />
+    </div>
+    <p class="hint">回報給各 hub 的名稱，需求方會看到哪些 client 在線。</p>
+
+    <h2>Hub（需求方）</h2>
+    <p class="hint">第一個是預設 hub：Alt+R 與瀏覽時自動存都送到這裡；排隊的頁面存回排它的 hub。本機用 <code>http://127.0.0.1:port</code>，遠端用 <code>https://</code>（例如經 Cloudflare tunnel，填上 Access service token）。</p>
+    <div id="hubs"></div>
+    <button id="addHub">新增 hub</button>
+    <button id="saveHubs">儲存</button>
+    <div id="hubStatus" class="status"></div>
+
+    <h2>行為</h2>
+    <label class="check">
       <input type="checkbox" id="autoSaveBrowse" />
       <span>瀏覽 reddit 時自動存每個討論串/列表</span>
     </label>
     <p class="note">預設關閉。只存你自己打開的頁面，不會額外開任何分頁。</p>
-    <div id="status"></div>
-    <script src="options.js"></script>
+    <label class="check">
+      <input type="checkbox" id="autoOpen" />
+      <span>自動開需求方排的頁面</span>
+    </label>
+    <p class="note">預設關閉。打開後每 30 秒問一次各個 hub，有排隊的頁面就在背景分頁開（「reddit 研究」群組最多 10 頁），存好就關掉；3 分鐘還沒存好的頁面會回報失敗並關掉。</p>
+    <div id="status" class="status"></div>
+
+    <template id="hubTemplate">
+      <fieldset>
+        <div class="row"><span>名稱</span><input type="text" data-k="name" placeholder="例如 pi" /></div>
+        <div class="row"><span>網址</span><input type="text" data-k="base" placeholder="https://reddit.example.com" /></div>
+        <div class="row"><span>secret</span><input type="password" data-k="secret" /></div>
+        <div class="row"><span>CF Client ID</span><input type="text" data-k="cfId" placeholder="選填" /></div>
+        <div class="row"><span>CF Client Secret</span><input type="password" data-k="cfSecret" placeholder="選填" /></div>
+        <button data-act="up">上移</button><button data-act="remove">刪除</button>
+      </fieldset>
+    </template>
+    <script type="module" src="options.js"></script>
   </body>
 </html>

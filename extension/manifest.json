@@ -1,43 +1,79 @@
 {
   "manifest_version": 3,
   "name": "reddit-bridge",
-  "version": "0.1.0",
-  "description": "把你在 Edge 開過的 reddit 頁面存進 WSL inbox，給 Claude 透過 MCP 讀。",
-  "permissions": ["alarms", "storage", "notifications", "tabs", "tabGroups"],
-  "host_permissions": ["https://www.reddit.com/*", "http://127.0.0.1/*"],
-  "background": { "service_worker": "sw/index.js", "type": "module" },
-  "action": { "default_title": "reddit-bridge：開下一批（Alt+N）" },
-  "options_ui": { "page": "options/options.html", "open_in_tab": false },
+  "version": "0.2.0",
+  "description": "替各個需求方（本機與遠端的 reddit-bridge daemon）在 Edge 開 reddit 頁面並存回它們的 inbox，給 Claude 透過 MCP 讀。",
+  "permissions": [
+    "alarms",
+    "storage",
+    "notifications",
+    "tabs",
+    "tabGroups"
+  ],
+  "host_permissions": [
+    "https://www.reddit.com/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "sw/index.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "reddit-bridge：開下一批（Alt+N）"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
   "content_scripts": [
     {
-      "matches": ["https://www.reddit.com/*"],
-      "js": ["content/reddit-export.js"],
+      "matches": [
+        "https://www.reddit.com/*"
+      ],
+      "js": [
+        "content/reddit-export.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.reddit.com/*"],
-      "js": ["content/load-more-main.js"],
+      "matches": [
+        "https://www.reddit.com/*"
+      ],
+      "js": [
+        "content/load-more-main.js"
+      ],
       "world": "MAIN",
       "run_at": "document_idle"
     }
   ],
   "commands": {
     "save-page": {
-      "suggested_key": { "default": "Alt+R" },
+      "suggested_key": {
+        "default": "Alt+R"
+      },
       "description": "存目前的 reddit 頁面"
     },
     "save-raw": {
-      "suggested_key": { "default": "Alt+Shift+R" },
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
       "description": "存目前頁面的原始 HTML（除錯用）"
     },
     "open-next-batch": {
-      "suggested_key": { "default": "Alt+N" },
+      "suggested_key": {
+        "default": "Alt+N"
+      },
       "description": "開下一批佇列頁面（最多 10 頁）"
     },
     "close-research-group": {
-      "suggested_key": { "default": "Alt+W" },
+      "suggested_key": {
+        "default": "Alt+W"
+      },
       "description": "關掉「reddit 研究」分頁群組"
     }
   },
-  "minimum_chrome_version": "120"
+  "minimum_chrome_version": "120",
+  "optional_host_permissions": [
+    "https://*/*"
+  ]
 }
